@@ -119,6 +119,16 @@ struct CompressionContext
         if (!cctx)
             throw Exception(ErrorCodes::LOGICAL_ERROR,
                 "Cannot create a ZXC compression context for blocks of {} bytes at level {}", block_size, carved_level);
+
+        /// Levels 6 and 7 encode much faster with a shorter match search, for slightly larger blocks; decoding speed stays
+        /// about the same. Lower levels would decode slower, so they keep the default. The parameter outlives level changes,
+        /// and a context never leaves its tier.
+        if (carved_level >= ZXC_LEVEL_DENSITY)
+        {
+            if (int rc = zxc_cctx_set_param(cctx, ZXC_C_FAVOR_ENCODE_SPEED, 1); rc != ZXC_OK)
+                throw Exception(ErrorCodes::LOGICAL_ERROR,
+                    "Cannot favor encode speed in a ZXC compression context at level {}: {}", carved_level, zxc_error_name(rc));
+        }
     }
 
     [[nodiscard]] size_t poolIndex() const { return poolIndexFor(block_size, carved_level); }
